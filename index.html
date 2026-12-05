@@ -22,7 +22,7 @@ input[type=file]{display:none}.wrap{max-width:1400px;margin:26px auto;padding:0 
 .contenthead{background:#121b2e}.crumb{font-size:12px;color:var(--muted);margin-top:3px}.viewactions{display:flex;gap:7px}.small{padding:7px 10px;font-size:12px}
 .bookmarks{padding:13px;display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:10px}.item{min-width:0;display:flex;align-items:center;gap:11px;padding:11px 12px;background:#17233a;border:1px solid #263653;border-radius:13px;transition:.15s;position:relative}.item:hover{transform:translateY(-1px);border-color:#668cc5;background:#1b2a46}
 .favicon{width:31px;height:31px;flex:0 0 31px;border-radius:9px;background:#263754;display:grid;place-items:center;overflow:hidden;color:#c6d6f1;font-size:14px}.favicon img{width:20px;height:20px;object-fit:contain}.info{min-width:0;flex:1}.name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#e5edfc;text-decoration:none;font-weight:600;font-size:13px}.name:hover{color:var(--accent2);text-decoration:underline}.url{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#8497b8;font-size:11px;margin-top:2px;text-decoration:none}.url:hover{color:#b7d2ff}
-.empty{padding:54px 20px;text-align:center;color:var(--muted)}.empty .symbol{font-size:38px;margin-bottom:12px}.empty strong{display:block;color:var(--text);margin-bottom:6px}.hint{font-size:12px;color:var(--muted);margin-top:17px;line-height:1.8}.footer{max-width:1400px;margin:0 auto;padding:0 clamp(14px,3vw,40px) 28px;color:#71819e;font-size:11px}.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#e3edff;color:#14213a;padding:10px 16px;border-radius:10px;box-shadow:0 8px 30px #0008;z-index:10;display:none}
+.item-actions{position:relative;flex:none}.item-menu{width:30px;height:30px;padding:0;border:0;background:transparent;color:#9aabc7;border-radius:8px;font-size:20px;line-height:1}.item-menu:hover{background:#2a3b5c;color:#fff}.item-pop{position:absolute;right:0;top:34px;z-index:4;min-width:112px;padding:5px;background:#0e1728;border:1px solid #354767;border-radius:10px;box-shadow:0 10px 26px #0008}.item-pop button{width:100%;padding:8px 10px;text-align:left;border:0;background:transparent;color:#f0b0b0;font-size:12px}.item-pop button:hover{background:#422b38}.folder-path{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#8bb8ff;font-size:10px;margin-top:4px}.dialog-backdrop{position:fixed;inset:0;background:#030814b8;display:none;align-items:center;justify-content:center;padding:20px;z-index:20}.dialog-backdrop.show{display:flex}.confirm-dialog{width:min(420px,100%);background:#151f33;border:1px solid #3b4d6d;border-radius:16px;padding:21px;box-shadow:0 20px 60px #0009}.confirm-dialog h2{font-size:17px;margin:0 0 10px}.confirm-dialog p{font-size:13px;color:#b3c0d5;line-height:1.7;margin:0 0 18px;overflow-wrap:anywhere}.dialog-actions{display:flex;justify-content:flex-end;gap:9px}.danger{background:#a94452;border-color:#a94452;color:white}.danger:hover{background:#c35664;border-color:#c35664}.empty{padding:54px 20px;text-align:center;color:var(--muted)}.empty .symbol{font-size:38px;margin-bottom:12px}.empty strong{display:block;color:var(--text);margin-bottom:6px}.hint{font-size:12px;color:var(--muted);margin-top:17px;line-height:1.8}.footer{max-width:1400px;margin:0 auto;padding:0 clamp(14px,3vw,40px) 28px;color:#71819e;font-size:11px}.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#e3edff;color:#14213a;padding:10px 16px;border-radius:10px;box-shadow:0 8px 30px #0008;z-index:10;display:none}
 @media(max-width:760px){header{position:static}.layout{grid-template-columns:1fr}.sidebody{max-height:240px}.bookmarks{grid-template-columns:1fr}.stats{width:100%}}
 </style>
 </head>
@@ -40,41 +40,99 @@ input[type=file]{display:none}.wrap{max-width:1400px;margin:26px auto;padding:0 
  </div>
  <div class="hint">Chrome同期：このページを開いたとき、または「Chromeから再取得」を押したときに最新のブックマークを取得します。<br>拡張機能がない場合はHTMLエクスポートを読み込めます。HTMLから読み込んだデータはこのブラウザ内に保存されます。</div>
 </main>
-<div class="footer">Bookmark Atlas · GitHub Pages + Chrome Extension</div><div class="toast" id="toast"></div>
+<div class="footer">Bookmark Atlas · GitHub Pages + Chrome Extension</div>
+<div class="dialog-backdrop" id="deleteBackdrop" role="presentation"><section class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="deleteTitle"><h2 id="deleteTitle">ブックマークを削除しますか？</h2><p id="deleteMessage">このブックマークをChromeから削除します。この操作は元に戻せない場合があります。</p><div class="dialog-actions"><button id="cancelDelete">キャンセル</button><button class="danger" id="confirmDelete">削除する</button></div></section></div>
+<div class="toast" id="toast"></div>
 <script>
 const $=s=>document.querySelector(s);
-let roots=[],selected=null,ascending=true,expanded=new Set(),sourceMode="none";
+let roots=[],selected=null,ascending=true,expanded=new Set(),sourceMode="none",pendingDelete=null;
 function toast(s){let t=$("#toast");t.textContent=s;t.style.display="block";setTimeout(()=>t.style.display="none",2300)}
 function setStatus(text,state="wait"){$("#statusText").textContent=text;$("#statusDot").className="dot"+(state==="ok"?" ok":state==="bad"?" bad":"")}
 function count(n){return (n.url?1:0)+(n.children||[]).reduce((a,x)=>a+count(x),0)}
 function allBookmarks(nodes,out=[]){for(const n of nodes){if(n.url)out.push(n);if(n.children)allBookmarks(n.children,out)}return out}
 function safeUrl(u){try{let x=new URL(u);return ["http:","https:"].includes(x.protocol)?x.href:null}catch{return null}}
 function assignIds(nodes,prefix="local"){nodes.forEach((n,i)=>{n.id=prefix+"-"+i+"-"+Math.random().toString(36).slice(2,7);if(n.children)assignIds(n.children,prefix+"-"+i)})}
+function isBookmarkBarFolder(n){
+ const title=(n.name||"").trim().toLowerCase();
+ return String(n.chromeId||n.id)==="1" || ["ブックマーク バー","ブックマークバー","bookmarks bar","bookmark bar","favorites bar"].includes(title);
+}
+function collectBookmarks(nodes,path=[],inBar=false,out=[]){
+ for(const n of nodes){
+  if(n.url){out.push({...n,folderPath:inBar?"":path.join(" / ")});continue;}
+  const bar=inBar||isBookmarkBarFolder(n);
+  const nextPath=bar?[]:(String(n.chromeId||n.id)==="0"?path:[...path,n.name||"名称なし"]);
+  if(n.children)collectBookmarks(n.children,nextPath,bar,out);
+ }
+ return out;
+}
 function render(){
- const q=$("#query").value.trim().toLowerCase(),all=allBookmarks(roots);
+ const q=$("#query").value.trim().toLowerCase();
+ const current=selected?findNode(roots,selected):null;
+ const list=current?(current.children||[]):roots;
+ const all=collectBookmarks(roots);
  $("#stats").textContent=`${all.length} 個のリンク · ${folderCount(roots)} 個のフォルダー`;
  renderTree();
- let current=selected?findNode(roots,selected):null,list=current?(current.children||[]):roots,items=[];
- function gather(nodes){for(let n of nodes){if(n.url)items.push(n);if(n.children)gather(n.children)}}
- if(q){gather(roots);items=items.filter(n=>(n.name+" "+n.url).toLowerCase().includes(q))}else gather(list);
+ // 検索対象は選択中フォルダーの配下に限定。未選択時のみ全体を対象にする。
+ let items=collectBookmarks(list, current?getFolderContext(current.id).path:[], current?getFolderContext(current.id).inBar:false);
+ if(q)items=items.filter(n=>(n.name+" "+n.url).toLowerCase().includes(q));
  items.sort((a,b)=>a.name.localeCompare(b.name,"ja")*(ascending?1:-1));
  $("#heading").textContent=q?"検索結果":current?current.name:"すべてのブックマーク";
- $("#crumb").textContent=q?`「${$("#query").value}」に一致 · フォルダーを問わず検索`:current?"選択中のフォルダー内のリンク":"すべてのフォルダー";
+ $("#crumb").textContent=q?`「${$("#query").value}」に一致 · ${current?"選択中のフォルダー内":"すべてのフォルダー"}を検索`:current?"選択中のフォルダー内のリンク":"すべてのフォルダー";
  $("#sort").textContent="名前順 "+(ascending?"↑":"↓");
- let box=$("#results");box.innerHTML="";
- if(!items.length){box.innerHTML=`<div class="empty" style="grid-column:1/-1"><div class="symbol">⌕</div><strong>${q?"一致するブックマークがありません":"表示するブックマークがありません"}</strong>${roots.length?"別のフォルダーを選択するか、検索語を変えてください。":"Chrome拡張機能をインストールするか、HTMLファイルを読み込んでください。"}</div>`;return}
- for(let n of items){let url=safeUrl(n.url);if(!url)continue;
-  let card=document.createElement("article");card.className="item";
-  let fav=document.createElement("div");fav.className="favicon";fav.textContent="↗";
-  let img=document.createElement("img");img.loading="lazy";img.src="https://www.google.com/s2/favicons?domain_url="+encodeURIComponent(url)+"&sz=64";img.alt="";img.onerror=()=>{img.remove()};fav.append(img);
-  let info=document.createElement("div");info.className="info";
-  let a=document.createElement("a");a.className="name";a.href=url;a.target="_blank";a.rel="noopener noreferrer";a.textContent=n.name||url;a.title=n.name||url;
-  let u=document.createElement("a");u.className="url";u.href=url;u.target="_blank";u.rel="noopener noreferrer";u.textContent=new URL(url).hostname;u.title=url;
-  info.append(a,u);card.append(fav,info);box.append(card);
+ const box=$("#results");box.innerHTML="";
+ if(!items.length){box.innerHTML=`<div class="empty" style="grid-column:1/-1"><div class="symbol">⌕</div><strong>${q?"一致するブックマークがありません":"表示するブックマークがありません"}</strong>${roots.length?"別のフォルダーを選択するか、検索語を変えてください。":"Chrome拡張機能をインストールするか、HTMLファイルを読み込んでください。"}</div>`;return;}
+ for(const n of items){
+  const url=safeUrl(n.url);if(!url)continue;
+  const card=document.createElement("article");card.className="item";
+  const fav=document.createElement("div");fav.className="favicon";fav.textContent="↗";
+  const img=document.createElement("img");img.loading="lazy";img.src="https://www.google.com/s2/favicons?domain_url="+encodeURIComponent(url)+"&sz=64";img.alt="";img.onerror=()=>img.remove();fav.append(img);
+  const info=document.createElement("div");info.className="info";
+  const a=document.createElement("a");a.className="name";a.href=url;a.target="_blank";a.rel="noopener noreferrer";a.textContent=n.name||url;a.title=n.name||url;
+  const u=document.createElement("a");u.className="url";u.href=url;u.target="_blank";u.rel="noopener noreferrer";u.textContent=new URL(url).hostname;u.title=url;
+  info.append(a,u);
+  if(n.folderPath){const p=document.createElement("span");p.className="folder-path";p.textContent="📁 "+n.folderPath;p.title=n.folderPath;info.append(p);}
+  card.append(fav,info);
+  const actions=document.createElement("div");actions.className="item-actions";
+  const menu=document.createElement("button");menu.className="item-menu";menu.type="button";menu.textContent="⋮";menu.title="メニュー";menu.setAttribute("aria-label",`${n.name||"ブックマーク"} のメニュー`);
+  const pop=document.createElement("div");pop.className="item-pop";pop.hidden=true;
+  const del=document.createElement("button");del.type="button";del.textContent="削除";
+  if(sourceMode!=="chrome"||!n.chromeId){del.disabled=true;del.title="Chrome拡張機能から取得したデータでのみ削除できます";del.style.opacity=".45";}
+  menu.addEventListener("click",()=>{document.querySelectorAll(".item-pop").forEach(x=>{if(x!==pop)x.hidden=true});pop.hidden=!pop.hidden;});
+  del.addEventListener("click",()=>{pop.hidden=true;openDeleteConfirmation(n);});
+  pop.append(del);actions.append(menu,pop);card.append(actions);box.append(card);
  }
 }
 function folderCount(nodes){return nodes.reduce((a,n)=>a+(n.children?1+folderCount(n.children):0),0)}
 function findNode(nodes,id){for(let n of nodes){if(n.id===id)return n;let f=findNode(n.children||[],id);if(f)return f}return null}
+function getFolderContext(targetId){
+ let found=null;
+ function walk(nodes,path=[],inBar=false){for(const n of nodes){const bar=inBar||isBookmarkBarFolder(n);const next=bar?[]:(String(n.chromeId||n.id)==="0"?path:[...path,n.name||"名称なし"]);if(n.id===targetId){found={path:next,inBar:bar};return true;}if(n.children&&walk(n.children,next,bar))return true;}return false;}
+ walk(roots,[],false);return found||{path:[],inBar:false};
+}
+function openDeleteConfirmation(bookmark){
+ pendingDelete=bookmark;$("#deleteMessage").textContent=`「${bookmark.name||bookmark.url}」をChromeのブックマークから削除します。この操作は元に戻せない場合があります。`;
+ $("#deleteBackdrop").classList.add("show");$("#confirmDelete").focus();
+}
+function closeDeleteConfirmation(){pendingDelete=null;$("#deleteBackdrop").classList.remove("show");}
+async function deleteChromeBookmark(){
+ const target=pendingDelete;if(!target)return;
+ $("#confirmDelete").disabled=true;$("#confirmDelete").textContent="削除中…";
+ try{
+  const result=await requestChromeDelete(target.chromeId);
+  if(!result.ok)throw new Error(result.error||"削除に失敗しました");
+  closeDeleteConfirmation();await syncChrome(false);toast("Chromeからブックマークを削除しました");
+ }catch(e){toast(e.message||"削除に失敗しました");}
+ finally{$("#confirmDelete").disabled=false;$("#confirmDelete").textContent="削除する";}
+}
+function requestChromeDelete(chromeId){
+ return new Promise(resolve=>{
+  const requestId="bad-"+Date.now()+"-"+Math.random().toString(36).slice(2);let finished=false;
+  const finish=result=>{if(finished)return;finished=true;window.removeEventListener("message",listener);clearTimeout(timer);resolve(result);};
+  const listener=event=>{if(event.source!==window||event.origin!==location.origin)return;const d=event.data;if(!d||d.source!=="bookmark-atlas-extension"||d.type!=="BOOKMARK_ATLAS_DELETE_RESULT"||d.requestId!==requestId)return;finish({ok:!!d.ok,error:d.error});};
+  window.addEventListener("message",listener);const timer=setTimeout(()=>finish({ok:false,error:"拡張機能から応答がありません"}),5000);
+  window.postMessage({source:"bookmark-atlas-page",type:"BOOKMARK_ATLAS_DELETE",requestId,bookmarkId:String(chromeId)},location.origin);
+ });
+}
 function renderTree(){
  let root=$("#tree");root.innerHTML="";
  const add=nodes=>nodes.forEach(n=>{if(!n.children)return;let row=document.createElement("div"),b=document.createElement("button"),open=expanded.has(n.id);
@@ -92,8 +150,10 @@ function parseBookmarks(html){
  let dl=doc.querySelector("body > dl")||doc.querySelector("dl");return dl?parseDl(dl):[];
 }
 function normalizeChromeTree(tree){
- function walk(nodes){return (nodes||[]).map(n=>n.url?{name:n.title||n.url,url:n.url}:{name:n.title||"名称なし",children:walk(n.children||[])});}
- return walk(tree||[]);
+ function walk(nodes){return (nodes||[]).map(n=>n.url?{name:n.title||n.url,url:n.url,chromeId:String(n.id)}:{name:n.title||"名称なし",chromeId:String(n.id),children:walk(n.children||[])});}
+ const result=walk(tree||[]);
+ // Chromeの仮想ルート(id=0)は一覧に表示せず、その直下の標準フォルダーをルート扱いにする。
+ return result.length===1&&result[0].chromeId==="0"?result[0].children:result;
 }
 function requestChromeBookmarks(){
  return new Promise(resolve=>{
@@ -128,6 +188,10 @@ $("#file").addEventListener("change",async e=>{let f=e.target.files[0];if(!f)ret
 $("#query").addEventListener("input",render);$("#sort").onclick=()=>{ascending=!ascending;render()};
 $("#expand").onclick=()=>{function walk(ns){ns.forEach(n=>{if(n.children){expanded.add(n.id);walk(n.children)}})}walk(roots);render()};
 $("#sync").onclick=()=>syncChrome(true);
+$("#cancelDelete").onclick=closeDeleteConfirmation;
+$("#confirmDelete").onclick=deleteChromeBookmark;
+$("#deleteBackdrop").addEventListener("click",e=>{if(e.target.id==="deleteBackdrop")closeDeleteConfirmation()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#deleteBackdrop").classList.contains("show"))closeDeleteConfirmation()});
 (async()=>{let ok=await syncChrome(false);if(!ok){try{let saved=localStorage.getItem("bookmark-atlas");if(saved){roots=JSON.parse(saved);assignIds(roots);render();setStatus("保存済みHTMLデータを表示中。Chrome同期は未接続です。","bad")}}catch{roots=[];render()}}})();
 </script>
 </body></html>
